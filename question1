@@ -1,0 +1,145 @@
+Problem Statement: The User Registration System
+Topic: Refactoring & Dependency Injection Difficulty: Medium
+
+Scenario
+You have a UserRegistration class that handles signing up new users. Currently, it is "tightly coupled." It directly connects to a database and directly sends emails inside the register method.
+
+Your task is to Refactor this so that the UserRegistration class doesn't know how to save data or send emails; it just tells other classes to do it.
+
+Requirements
+Create Interfaces:
+
+UserRepository: For saving the user.
+
+EmailService: For sending the welcome email.
+
+Refactor UserRegistration:
+
+It must not use new Database() or new EmailSender() inside its methods.
+
+It must receive the UserRepository and EmailService through its Constructor (Dependency Injection).
+
+Single Responsibility Principle:
+
+The UserRegistration class should only focus on the process (logic), not the low-level details of SQL or SMTP protocols.
+
+The "Bad" Code (Starting Point)
+Notice how everything is mixed together here.
+
+Java
+
+class User {
+    String username;
+    String email;
+    public User(String username, String email) {
+        this.username = username;
+        this.email = email;
+    }
+}
+
+// VIOLATION: This class does too much!
+class UserRegistration {
+    public void register(User user) {
+        // 1. Validation Logic
+        if (user.username.length() < 3) {
+            System.out.println("Error: Username too short");
+            return;
+        }
+
+        // 2. Database Logic (Hardcoded dependency)
+        System.out.println("Connecting to MySQL Database...");
+        System.out.println("INSERT INTO users VALUES (" + user.username + ")");
+
+        // 3. Email Logic (Hardcoded dependency)
+        System.out.println("Connecting to Email Server...");
+        System.out.println("Sending Welcome Email to " + user.email);
+    }
+}
+
+
+------------------------------------------------------------------------------------------------------------------------
+SOLUTION
+The Solution (Refactored Code)
+Here is the clean version. I have added comments to explain exactly which part covers which hashtag.
+
+Java
+
+// 1. The Data Class (Remains simple)
+class User {
+    String username;
+    String email;
+
+    public User(String username, String email) {
+        this.username = username;
+        this.email = email;
+    }
+}
+
+// 2. INTERFACES (System Design & Class Design)
+// We create these so the main system doesn't care if we use MySQL, Postgres, or a dummy DB.
+interface UserRepository {
+    void save(User user);
+}
+
+interface EmailService {
+    void sendWelcomeEmail(User user);
+}
+
+// 3. IMPLEMENTATIONS (Database Interactions)
+class SQLUserRepository implements UserRepository {
+    @Override
+    public void save(User user) {
+        // Simulating the database code here
+        System.out.println("DB: Saved user '" + user.username + "' to database.");
+    }
+}
+
+class GmailService implements EmailService {
+    @Override
+    public void sendWelcomeEmail(User user) {
+        // Simulating the email code here
+        System.out.println("Email: Sent welcome message to " + user.email);
+    }
+}
+
+// 4. REFACTORED CLASS (Dependency Injection & SRP)
+class RegistrationManager {
+    // Dependencies are defined as interfaces, not specific classes
+    private UserRepository userRepository;
+    private EmailService emailService;
+
+    // CONSTRUCTOR INJECTION: This is the key requirement!
+    // We pass the tools this class needs via the constructor.
+    public RegistrationManager(UserRepository repo, EmailService mailer) {
+        this.userRepository = repo;
+        this.emailService = mailer;
+    }
+
+    public void register(User user) {
+        // 1. Validation (Business Logic remains here)
+        if (user.username.length() < 3) {
+            System.out.println("Error: Username too short");
+            return;
+        }
+
+        // 2. Delegate the hard work to the dependencies
+        userRepository.save(user);
+        emailService.sendWelcomeEmail(user);
+    }
+}
+
+// 5. MAIN (Wiring it all together)
+public class Main {
+    public static void main(String[] args) {
+        // Create the "tools"
+        UserRepository mySqlRepo = new SQLUserRepository();
+        EmailService myGmail = new GmailService();
+
+        // Inject the tools into the manager
+        RegistrationManager manager = new RegistrationManager(mySqlRepo, myGmail);
+
+        // Run the logic
+        User newUser = new User("JohnDoe", "john@example.com");
+        manager.register(newUser);
+    }
+}
